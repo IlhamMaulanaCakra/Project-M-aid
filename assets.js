@@ -21,6 +21,17 @@
     tiles_rooftop:      'assets/tiles_rooftop.png',
     tiles_streets:      'assets/tiles_streets_v2.png',
     tiles_ship:         'assets/tiles_ship.png',
+    vn_title:           'assets/vn/title_keyart.jpg',
+    vn_safehouse:       'assets/vn/bg_safehouse.jpg',
+    vn_cg_drop_pod:     'assets/vn/cg_drop_pod.jpg',
+    vn_cg_ending_dawn:  'assets/vn/cg_ending_dawn.jpg',
+    vn_maid_calm:       'assets/vn/portrait_maid_calm.png',
+    vn_maid_combat:     'assets/vn/portrait_maid_combat.png',
+    vn_maid_smug:       'assets/vn/portrait_maid_smug.png',
+    vn_maid_damaged:    'assets/vn/portrait_maid_damaged.png',
+    vn_kestrel:         'assets/vn/portrait_kestrel.png',
+    vn_valiant:         'assets/vn/portrait_valiant.png',
+    vn_valiant_cracked: 'assets/vn/portrait_valiant_cracked.png',
   };
 
   class AssetManager {
