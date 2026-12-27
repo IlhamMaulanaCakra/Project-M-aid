@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CYBER M'AID — Orbital Sweep</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>CYBER M'AID — The Maid Who Sold The World</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23080914'/%3E%3Cpolygon points='16,4 28,16 16,28 4,16' fill='%23ff3db8' stroke='%2348e5ff' stroke-width='2'/%3E%3Crect x='13' y='13' width='6' height='6' fill='%23fff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <div id="game-shell">
@@ -12,11 +13,26 @@
       <canvas id="game-canvas" width="960" height="540"></canvas>
       <div id="scanlines" aria-hidden="true"></div>
 
+      <!-- Non-Blocking In-Stage Codec Radio Box -->
+      <div id="codec-hud" aria-live="polite">
+        <div class="codec-avatar-wrap">
+          <img id="codec-portrait" alt="Comms portrait" src="assets/vn/portrait_maid_calm.png?v=3" />
+        </div>
+        <div class="codec-body">
+          <div class="codec-header">
+            <span id="codec-speaker">M'AID</span>
+            <span class="codec-waves" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          </div>
+          <p id="codec-text"></p>
+        </div>
+      </div>
+
       <!-- Boot / Loading Overlay -->
       <div id="overlay-loading" class="overlay visible">
         <div class="panel">
-          <div class="eyebrow">ORBITAL COMBAT SYSTEM // INIT</div>
+          <div class="eyebrow">PARLOR 09 // ORBITAL COMBAT SYSTEM</div>
           <h1 class="title">CYBER <span>M'AID</span></h1>
+          <div class="subtitle">THE MAID WHO SOLD THE WORLD</div>
           <div class="progress-track">
             <div id="loading-bar" class="progress-fill"></div>
           </div>
@@ -24,86 +40,311 @@
         </div>
       </div>
 
-      <!-- Title / Start Overlay -->
-      <div id="overlay-start" class="overlay">
-        <div class="panel title-panel">
-          <div class="eyebrow">SECTOR 09 // FUTURISTIC COSMIC ACTION PLATFORMER</div>
-          <h1 class="title">CYBER <span>M'AID</span></h1>
-          <div class="subtitle">ORBITAL SWEEP</div>
-
-          <div class="stage-picker" role="group" aria-label="Starting zone">
-            <button class="stage-chip active" data-stage="0">01 NEON ROOFTOPS</button>
-            <button class="stage-chip" data-stage="1">02 LOWER STREETS</button>
-            <button class="stage-chip" data-stage="2">03 ORBITAL SHIP</button>
+      <!-- Full-Bleed Key Art Main Menu -->
+      <div id="overlay-menu" class="overlay menu-overlay">
+        <div class="menu-keyart" aria-hidden="true"></div>
+        <div class="menu-vignette" aria-hidden="true"></div>
+        <div class="menu-layout">
+          <div class="menu-brand">
+            <div class="eyebrow">SECTOR 09 // ACTION-PLATFORMER &amp; VISUAL NOVEL</div>
+            <h1 class="menu-title">CYBER <span>M'AID</span></h1>
+            <div class="menu-subtitle">THE MAID WHO SOLD THE WORLD</div>
           </div>
-
-          <div class="controls-grid">
-            <div><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> Move</div>
-            <div><kbd>W</kbd> / <kbd>Space</kbd> Jump &amp; Climb</div>
-            <div><kbd>Shift</kbd> / <kbd>K</kbd> Dash / Run</div>
-            <div><kbd>S</kbd> / <kbd>↓</kbd> Crouch Cover</div>
-            <div><kbd>J</kbd> / <kbd>Z</kbd> / <kbd>Click</kbd> Fire / Hold Charge</div>
-            <div><kbd>F1</kbd> Debug &nbsp; <kbd>M</kbd> Mute &nbsp; <kbd>P</kbd> Pause</div>
+          <nav class="menu-nav" aria-label="Main Menu">
+            <button id="btn-continue" class="menu-btn primary hidden">
+              <span>CONTINUE CAMPAIGN</span>
+              <small id="continue-meta">ACT I // MASTER</small>
+            </button>
+            <button id="btn-new-campaign" class="menu-btn primary">
+              <span>NEW CAMPAIGN</span>
+              <small>START STORY &amp; PROLOGUE</small>
+            </button>
+            <button id="btn-chapters" class="menu-btn">
+              <span>CHAPTER SELECT</span>
+              <small>RANKS, REPLAY &amp; DATA LOGS</small>
+            </button>
+            <button id="btn-gallery" class="menu-btn">
+              <span>CODEX &amp; GALLERY</span>
+              <small>DOSSIERS, CGS &amp; SOUND TEST</small>
+            </button>
+            <button id="btn-settings" class="menu-btn">
+              <span>SETTINGS</span>
+              <small>AUDIO, AIM, DIFFICULTY</small>
+            </button>
+          </nav>
+          <div class="menu-meta-bar">
+            <span id="menu-credits-badge">CREDITS: 0¢</span>
+            <span id="menu-endings-badge">ENDINGS: 0/2</span>
           </div>
+        </div>
+      </div>
 
+      <!-- Operator Callsign Prompt -->
+      <div id="overlay-callsign" class="overlay modal-overlay">
+        <div class="panel compact">
+          <div class="eyebrow">PARLOR 09 // ENCRYPTED LINK SETUP</div>
+          <h2 class="heading">OPERATOR CALLSIGN</h2>
+          <p class="muted">How should M'aid address you over the pink headset during the campaign?</p>
+          <input id="input-callsign" class="text-input" type="text" maxlength="16" value="Master" autocomplete="off" spellcheck="false" />
           <div class="actions">
-            <button id="btn-start" class="btn-primary">LAUNCH MISSION</button>
+            <button id="btn-callsign-go" class="btn-primary">BEGIN PROLOGUE</button>
+            <button id="btn-callsign-cancel" class="btn-secondary">BACK</button>
           </div>
-          <p class="hint">Tip: Hold Fire to charge a piercing magenta beam. Duck behind barriers for cover!</p>
+        </div>
+      </div>
+
+      <!-- Chapter Select Modal -->
+      <div id="overlay-chapters" class="overlay modal-overlay">
+        <div class="panel wide">
+          <div class="modal-head">
+            <div>
+              <div class="eyebrow">MISSION ARCHIVE</div>
+              <h2 class="heading left">CHAPTER SELECT</h2>
+            </div>
+            <div class="modal-head-right">
+              <label class="toggle-chip">
+                <input id="chk-arcade-unlock" type="checkbox" />
+                <span>Unlock All Stages</span>
+              </label>
+              <button id="btn-chapters-back" class="btn-secondary small">BACK</button>
+            </div>
+          </div>
+          <div id="chapter-grid" class="chapter-grid"></div>
+        </div>
+      </div>
+
+      <!-- Codex / Gallery / Sound Test Modal -->
+      <div id="overlay-gallery" class="overlay modal-overlay">
+        <div class="panel wide taller">
+          <div class="modal-head">
+            <div>
+              <div class="eyebrow">PARLOR 09 ARCHIVES</div>
+              <h2 class="heading left">CODEX &amp; GALLERY</h2>
+            </div>
+            <button id="btn-gallery-back" class="btn-secondary small">BACK</button>
+          </div>
+          <div class="tabs-row">
+            <button class="tab-btn active" data-tab="codex">CODEX DOSSIERS</button>
+            <button class="tab-btn" data-tab="cgs">EVENT CGS</button>
+            <button class="tab-btn" data-tab="sound">SOUND TEST</button>
+          </div>
+          <div id="tab-codex" class="tab-pane active">
+            <div class="codex-split">
+              <div id="codex-list" class="codex-list"></div>
+              <div id="codex-detail" class="codex-detail"></div>
+            </div>
+          </div>
+          <div id="tab-cgs" class="tab-pane">
+            <div id="cg-grid" class="cg-grid"></div>
+          </div>
+          <div id="tab-sound" class="tab-pane">
+            <div id="sound-list" class="sound-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fullscreen CG Lightbox -->
+      <div id="cg-lightbox" class="overlay modal-overlay">
+        <div class="lightbox-inner">
+          <img id="lightbox-img" alt="Event CG preview" />
+          <div class="lightbox-bar">
+            <span id="lightbox-title"></span>
+            <button id="lightbox-close" class="btn-secondary small">CLOSE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings Modal -->
+      <div id="overlay-settings" class="overlay modal-overlay">
+        <div class="panel wide">
+          <div class="modal-head">
+            <div>
+              <div class="eyebrow">SYSTEM CALIBRATION</div>
+              <h2 class="heading left">SETTINGS</h2>
+            </div>
+            <button id="btn-settings-back" class="btn-secondary small">DONE</button>
+          </div>
+          <div class="settings-grid">
+            <div class="setting-row">
+              <label for="set-bgm">BGM VOLUME</label>
+              <input id="set-bgm" type="range" min="0" max="100" value="65" />
+              <span id="set-bgm-val">65%</span>
+            </div>
+            <div class="setting-row">
+              <label for="set-sfx">SFX VOLUME</label>
+              <input id="set-sfx" type="range" min="0" max="100" value="85" />
+              <span id="set-sfx-val">85%</span>
+            </div>
+            <div class="setting-row">
+              <label for="set-diff">DIFFICULTY</label>
+              <select id="set-diff" class="select-input">
+                <option value="story">Story (Forgiving)</option>
+                <option value="standard">Standard</option>
+                <option value="ace">Ace (Hard)</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <label for="set-aim">AIM MODE</label>
+              <select id="set-aim" class="select-input">
+                <option value="8way">8-Way Directional</option>
+                <option value="mouse">Mouse Cursor Aim</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <label for="set-text">VN TEXT SPEED</label>
+              <select id="set-text" class="select-input">
+                <option value="normal">Normal</option>
+                <option value="fast">Fast</option>
+                <option value="instant">Instant</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <label for="set-scanlines">CRT SCANLINES</label>
+              <input id="set-scanlines" type="checkbox" checked />
+            </div>
+          </div>
+          <div class="settings-foot">
+            <button id="btn-reset-save" class="btn-danger-ghost">RESET ALL SAVE DATA</button>
+            <span id="settings-note" class="muted">Changes save automatically.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Visual Novel Overlay -->
+      <div id="overlay-vn" class="overlay vn-overlay">
+        <div id="vn-bg" class="vn-bg"></div>
+        <div id="vn-cg" class="vn-cg"></div>
+        <div class="vn-tint" aria-hidden="true"></div>
+        <img id="vn-char-left" class="vn-portrait left" alt="" />
+        <img id="vn-char-right" class="vn-portrait right" alt="" />
+        <div id="vn-flash" aria-hidden="true"></div>
+
+        <div id="vn-controls">
+          <button id="vn-btn-auto" class="vn-ctrl-btn">AUTO</button>
+          <button id="vn-btn-log" class="vn-ctrl-btn">LOG</button>
+          <button id="vn-btn-skip" class="vn-ctrl-btn">SKIP</button>
+        </div>
+
+        <div id="vn-choices"></div>
+
+        <div id="vn-dialogue-box">
+          <div id="vn-speaker">M'AID</div>
+          <p id="vn-text"></p>
+          <div id="vn-next">▼</div>
+        </div>
+
+        <div id="vn-log-modal">
+          <div class="vn-log-panel">
+            <div class="modal-head">
+              <h3 class="heading left small">TRANSCRIPT LOG</h3>
+              <button id="vn-log-close" class="btn-secondary small">CLOSE</button>
+            </div>
+            <div id="vn-log-list" class="vn-log-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Between-Stage Safehouse Hub: Parlor 09 -->
+      <div id="overlay-safehouse" class="overlay safehouse-overlay">
+        <div class="safehouse-bg" aria-hidden="true"></div>
+        <div class="safehouse-tint" aria-hidden="true"></div>
+        <img id="safehouse-maid" class="safehouse-maid" src="assets/vn/portrait_maid_calm.png?v=3" alt="M'aid" />
+
+        <div class="safehouse-hud">
+          <div class="safehouse-top">
+            <div>
+              <div class="eyebrow">INTERLUDE // PARLOR 09 SAFEHOUSE</div>
+              <h2 id="safehouse-title" class="heading left">PREPARING FOR STAGE 02</h2>
+            </div>
+            <div class="safehouse-credits">CREDITS: <strong id="safehouse-credits-val">0¢</strong></div>
+          </div>
+
+          <div class="safehouse-columns">
+            <section class="safe-panel">
+              <div class="safe-section-title">◆ TEA SERVICE (1 FREE BUFF)</div>
+              <div id="tea-list" class="tea-list"></div>
+            </section>
+            <section class="safe-panel">
+              <div class="safe-section-title">◆ TACTICAL CHIP ARMORY</div>
+              <div id="upgrade-list" class="upgrade-list"></div>
+            </section>
+          </div>
+
+          <div class="safehouse-bottom">
+            <div class="safehouse-quote" id="safehouse-quote">"Care for a warm cup before the next firefight?"</div>
+            <div class="actions">
+              <button id="btn-safe-menu" class="btn-secondary small">MENU</button>
+              <button id="btn-safe-deploy" class="btn-primary">DEPLOY TO MISSION</button>
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- Pause Overlay -->
-      <div id="overlay-pause" class="overlay">
+      <div id="overlay-pause" class="overlay modal-overlay">
         <div class="panel compact">
           <div class="eyebrow">SYSTEM PAUSED</div>
           <h2 class="heading">STANDBY</h2>
+          <div class="controls-mini">
+            <div><kbd>A</kbd><kbd>D</kbd> Move · <kbd>W</kbd>/<kbd>S</kbd> Aim / Climb Ladder · <kbd>Space</kbd> Jump</div>
+            <div><kbd>J</kbd>/<kbd>Z</kbd>/<kbd>Click</kbd> Fire / Hold Charge · <kbd>Shift</kbd>/<kbd>K</kbd> Dash (I-Frames)</div>
+            <div><kbd>Q</kbd> Cyber-Tea Heal · <kbd>Down+Space</kbd> Drop Catwalk</div>
+          </div>
           <div class="actions">
             <button id="btn-resume" class="btn-primary">RESUME</button>
+            <button id="btn-pause-checkpoint" class="btn-secondary">RETRY CHECKPOINT</button>
             <button id="btn-restart-stage" class="btn-secondary">RESTART STAGE</button>
-            <button id="btn-to-title" class="btn-secondary">TITLE SCREEN</button>
+            <button id="btn-pause-settings" class="btn-secondary">SETTINGS</button>
+            <button id="btn-to-title" class="btn-secondary">MAIN MENU</button>
           </div>
         </div>
       </div>
 
-      <!-- Stage Clear Overlay -->
-      <div id="overlay-clear" class="overlay">
-        <div class="panel compact">
+      <!-- Stage Clear / Rank Evaluation Overlay -->
+      <div id="overlay-clear" class="overlay modal-overlay">
+        <div class="panel compact clear-panel">
           <div class="eyebrow" id="clear-eyebrow">ZONE SECURED</div>
           <h2 class="heading" id="clear-title">STAGE CLEAR</h2>
-          <div class="stats-box" id="clear-stats"></div>
+          <div class="clear-rank-row">
+            <div id="clear-rank-stamp" class="rank-stamp">S</div>
+            <div class="stats-box left-align" id="clear-stats"></div>
+          </div>
           <div class="actions">
-            <button id="btn-next-stage" class="btn-primary">NEXT ZONE</button>
-            <button id="btn-clear-title" class="btn-secondary">TITLE</button>
+            <button id="btn-next-stage" class="btn-primary">CONTINUE</button>
+            <button id="btn-clear-title" class="btn-secondary">MAIN MENU</button>
           </div>
         </div>
       </div>
 
       <!-- Game Over Overlay -->
-      <div id="overlay-gameover" class="overlay">
+      <div id="overlay-gameover" class="overlay modal-overlay">
         <div class="panel compact danger">
           <div class="eyebrow">CRITICAL DAMAGE</div>
           <h2 class="heading">SIGNAL LOST</h2>
           <div class="stats-box" id="gameover-stats"></div>
           <div class="actions">
-            <button id="btn-retry" class="btn-primary">RETRY STAGE</button>
-            <button id="btn-gameover-title" class="btn-secondary">TITLE</button>
+            <button id="btn-retry-cp" class="btn-primary">FROM CHECKPOINT</button>
+            <button id="btn-retry" class="btn-secondary">RESTART STAGE</button>
+            <button id="btn-gameover-title" class="btn-secondary">MAIN MENU</button>
           </div>
         </div>
       </div>
     </div>
 
     <div id="footer-bar">
-      <span><strong>CYBER M'AID</strong> — Tap Fire: Rapid Bolt · Hold Fire: Spiral / Piercing Beam · Shift: Cyber-Dash · Down+Jump: Drop Through</span>
+      <span id="footer-controls"><strong>CYBER M'AID</strong> — A/D Move · W/S Aim &amp; Ladder · Space Jump · J/Z/Click Fire (Hold Charge) · Shift Dash · Q Tea Heal</span>
       <span id="audio-badge" class="badge">AUDIO: ON [M]</span>
     </div>
   </div>
 
-  <script src="atlas.js?v=2"></script>
-  <script src="audio.js?v=2"></script>
-  <script src="assets.js?v=2"></script>
-  <script src="entities.js?v=2"></script>
-  <script src="levels.js?v=2"></script>
-  <script src="main.js?v=2"></script>
+  <script src="atlas.js?v=4"></script>
+  <script src="audio.js?v=4"></script>
+  <script src="assets.js?v=4"></script>
+  <script src="save.js?v=4"></script>
+  <script src="story.js?v=4"></script>
+  <script src="vn.js?v=4"></script>
+  <script src="entities.js?v=4"></script>
+  <script src="levels.js?v=4"></script>
+  <script src="main.js?v=4"></script>
 </body>
 </html>

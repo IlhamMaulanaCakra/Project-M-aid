@@ -95,7 +95,14 @@
       { type: 'light', x: 2700, y: 430, patrolDist: 85 },
       { type: 'drone', x: 3250, y: 200, patrolDist: 120 },
       { type: 'light', x: 3375, y: 398, patrolDist: 85 },
-      { type: 'heavy', x: 3545, y: 398, patrolDist: 95 },
+    ];
+
+    const checkpoints = [
+      new CM.Checkpoint({ x: 1880, y: 376, codecId: 's1_checkpoint' }),
+    ];
+
+    const dataLogs = [
+      new CM.DataLog({ x: 1785, y: 224, stageIndex: 0, codexId: 'log_1', codecId: 's1_log' }),
     ];
 
     return {
@@ -109,7 +116,7 @@
       height: H,
       bounds: { minX: 0, maxX: W },
       spawn: { x: 96, y: groundY },
-      goal: { x: 3710, y: 398, w: 64, h: 110, label: 'DROP POD' },
+      goal: { x: 3710, y: 398, w: 64, h: 110, label: 'DROP POD', locked: true },
       bg: { mode: 'band_crossfade', name: 'city', startBand: 0, endBand: 2, transitionX: 1850 },
       tileSet: 'rooftop',
       solids,
@@ -121,6 +128,23 @@
       destructibles,
       decor,
       spawns,
+      checkpoints,
+      dataLogs,
+      codecEvents: [],
+      vnTrigger: null,
+      miniBossArena: {
+        type: 'valkyrie',
+        triggerX: 3240,
+        minX: 3020,
+        maxX: 3840,
+        spawnX: 3600,
+        spawnY: 195,
+        codecStart: 's1_miniboss',
+        codecClear: 's1_miniboss_down',
+        active: false,
+        cleared: false,
+        boss: null,
+      },
       bossArena: null,
     };
   }
@@ -221,8 +245,15 @@
       { type: 'light', x: 3045, y: 324,   patrolDist: 80 },
       { type: 'heavy', x: 3330, y: roadY, patrolDist: 80 },
       { type: 'drone', x: 3580, y: 190,   patrolDist: 130 },
-      { type: 'heavy', x: 3705, y: roadY, patrolDist: 85 },
       { type: 'light', x: 3845, y: roadY, patrolDist: 75 },
+    ];
+
+    const checkpoints = [
+      new CM.Checkpoint({ x: 2010, y: roadY, codecId: 's2_checkpoint' }),
+    ];
+
+    const dataLogs = [
+      new CM.DataLog({ x: 2225, y: 258, stageIndex: 1, codexId: 'log_2', codecId: 's2_log' }),
     ];
 
     return {
@@ -236,7 +267,7 @@
       height: H,
       bounds: { minX: 0, maxX: W },
       spawn: { x: 86, y: roadY },
-      goal: { x: 3945, y: roadY, w: 68, h: 116, label: 'ORBITAL LIFT' },
+      goal: { x: 3945, y: roadY, w: 68, h: 116, label: 'ORBITAL LIFT', locked: true },
       bg: {
         mode: 'dual_fullres',
         first: 'streets_sunset',
@@ -253,6 +284,25 @@
       destructibles,
       decor,
       spawns,
+      checkpoints,
+      dataLogs,
+      codecEvents: [
+        { x: 2150, codecId: 's2_midnight', triggered: false },
+      ],
+      vnTrigger: null,
+      miniBossArena: {
+        type: 'bastion',
+        triggerX: 3360,
+        minX: 3160,
+        maxX: 4080,
+        spawnX: 3780,
+        spawnY: roadY,
+        codecStart: 's2_miniboss',
+        codecClear: 's2_miniboss_down',
+        active: false,
+        cleared: false,
+        boss: null,
+      },
       bossArena: null,
     };
   }
@@ -366,6 +416,14 @@
       { minX: 3360, maxX: W,    bg: 'ship_bridge',   fixed: true,  label: 'COMMAND BRIDGE' },
     ];
 
+    const checkpoints = [
+      new CM.Checkpoint({ x: 2230, y: deckY, codecId: 's3_checkpoint' }),
+    ];
+
+    const dataLogs = [
+      new CM.DataLog({ x: 2835, y: 282, stageIndex: 2, codexId: 'log_3', codecId: 's3_log' }),
+    ];
+
     return {
       index: 2,
       name: 'STAGE 03 — ORBITAL SHIP INTERIOR',
@@ -386,6 +444,17 @@
       destructibles,
       decor,
       spawns,
+      checkpoints,
+      dataLogs,
+      codecEvents: [
+        { x: 1120, codecId: 's3_corridor', triggered: false },
+      ],
+      vnTrigger: {
+        x: 3340,
+        sceneId: 'ch3_reactor_reveal',
+        triggered: false,
+      },
+      miniBossArena: null,
       bossArena: {
         triggerX: 3680,
         minX: 3560,

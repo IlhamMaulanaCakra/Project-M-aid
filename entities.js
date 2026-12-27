@@ -47,6 +47,7 @@
     ent.wasGrounded = ent.grounded;
     ent.grounded = false;
     ent.standingPlatform = null;
+    ent.standingOnOneWay = false;
 
     ent.y += ent.vy * dt;
     box = ent.getHitbox();
@@ -79,6 +80,7 @@
           ent.y = p.y;
           ent.vy = 0;
           ent.grounded = true;
+          ent.standingOnOneWay = true;
           box = ent.getHitbox();
         }
       }
@@ -93,6 +95,7 @@
           ent.y = mp.y;
           ent.vy = 0;
           ent.grounded = true;
+          ent.standingOnOneWay = true;
           ent.standingPlatform = mp;
           box = ent.getHitbox();
         }
@@ -177,7 +180,7 @@
         this.alive = false;
         const cx = this.x + this.w * 0.5;
         const cy = this.y - this.h * 0.5;
-        game.addScore(this.explosive ? 150 : 75, cx, cy - 16);
+        game.addScore(this.explosive ? 150 : 75, cx, cy - 16, false);
         if (this.explosive) {
           game.audio.playExplosion(true);
           game.addShake(9);
@@ -278,7 +281,7 @@
           player.overchargeTimer = 6.0;
           game.spawnFloatingText(this.x, this.y - 24, 'COOLANT OVERCHARGE!', '#48e5ff');
         } else {
-          game.addScore(250, this.x, this.y - 24);
+          game.addScore(250, this.x, this.y - 24, false);
         }
         game.spawnParticles(this.x, this.y - 10, this.kind === 'hp' ? '#5effa8' : '#48e5ff', 10);
       }
@@ -325,6 +328,159 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Mid-Stage Checkpoint Beacon
+  // ---------------------------------------------------------------------------
+  class Checkpoint {
+    constructor(cfg) {
+      this.x = cfg.x;
+      this.y = cfg.y; // ground Y
+      this.w = 34;
+      this.h = 68;
+      this.activated = false;
+      this.codecId = cfg.codecId || null;
+      this.t = 0;
+    }
+
+    getHitbox() {
+      return { x: this.x - 22, y: this.y - this.h, w: 44, h: this.h };
+    }
+
+    update(dt, player, game) {
+      this.t += dt;
+      if (!this.activated && player.alive && aabbOverlap(this.getHitbox(), player.getHitbox())) {
+        this.activated = true;
+        game.checkpoint = { x: this.x, y: this.y };
+        player.hp = Math.min(player.maxHp, player.hp + 25);
+        game.audio.playCheckpoint();
+        game.spawnParticles(this.x, this.y - 36, '#48e5ff', 16);
+        game.spawnParticles(this.x, this.y - 36, '#ff3db8', 10);
+        game.spawnFloatingText(this.x, this.y - 78, 'CHECKPOINT SAVED +25 HP', '#48e5ff');
+        if (this.codecId && game.codec) game.codec.trigger(this.codecId);
+      }
+    }
+
+    draw(ctx, debug) {
+      const cx = Math.round(this.x);
+      const by = Math.round(this.y);
+      const active = this.activated;
+      const pulse = 0.55 + Math.sin(this.t * 6) * 0.35;
+      const col = active ? '#48e5ff' : '#ffae3b';
+
+      ctx.save();
+      // Base pedestal
+      ctx.fillStyle = '#18223d';
+      ctx.fillRect(cx - 14, by - 10, 28, 10);
+      ctx.fillStyle = col;
+      ctx.fillRect(cx - 10, by - 12, 20, 3);
+      // Pole
+      ctx.fillStyle = '#2d3b66';
+      ctx.fillRect(cx - 3, by - 58, 6, 46);
+      // Glowing halo crystal
+      ctx.fillStyle = active ? `rgba(72, 229, 255, ${0.28 * pulse})` : `rgba(255, 174, 59, ${0.2 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(cx, by - 58, active ? 18 : 13, 0, Math.PI * 2);
+      ctx.fill();
+      // Flag / holo diamond
+      ctx.fillStyle = active ? '#ff3db8' : '#ffae3b';
+      ctx.fillRect(cx - 5, by - 63, 10, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx - 2, by - 60, 4, 4);
+      if (active) {
+        ctx.fillStyle = `rgba(72, 229, 255, ${0.85 * pulse})`;
+        ctx.fillRect(cx + 4, by - 56, 18, 12);
+        ctx.font = 'bold 8px Consolas, monospace';
+        ctx.fillStyle = '#080914';
+        ctx.textAlign = 'center';
+        ctx.fillText('OK', cx + 13, by - 47);
+      }
+      ctx.restore();
+      if (debug) {
+        const hb = this.getHitbox();
+        ctx.strokeStyle = '#48e5ff';
+        ctx.strokeRect(hb.x, hb.y, hb.w, hb.h);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Collectible Encrypted Data Log (Codex Unlock + Credits)
+  // ---------------------------------------------------------------------------
+  class DataLog {
+    constructor(cfg) {
+      this.x = cfg.x;
+      this.y = cfg.y; // center Y
+      this.stageIndex = cfg.stageIndex;
+      this.codexId = cfg.codexId;
+      this.codecId = cfg.codecId || null;
+      this.collected = !!cfg.collected;
+      this.t = Math.random() * 6;
+    }
+
+    getHitbox() {
+      return { x: this.x - 14, y: this.y - 14, w: 28, h: 28 };
+    }
+
+    update(dt, player, game) {
+      this.t += dt;
+      if (this.collected || !player.alive) return;
+      if (aabbOverlap(this.getHitbox(), player.getHitbox())) {
+        this.collected = true;
+        const isNew = game.save.markDataLog(this.stageIndex, this.codexId);
+        game.stageDataLogFound = true;
+        game.addScore(500, this.x, this.y - 26, false);
+        game.audio.playDataLog();
+        game.spawnParticles(this.x, this.y, '#ff3db8', 14);
+        game.spawnParticles(this.x, this.y, '#48e5ff', 10);
+        game.spawnFloatingText(
+          this.x, this.y - 44,
+          isNew ? 'DATA LOG DECRYPTED! +150¢' : 'LOG ARCHIVED +500',
+          '#ff74ef'
+        );
+        if (isNew) game.save.addCredits(150);
+        if (this.codecId && game.codec) game.codec.trigger(this.codecId);
+      }
+    }
+
+    draw(ctx, debug) {
+      if (this.collected) return;
+      const bob = Math.sin(this.t * 4.2) * 5;
+      const cx = Math.round(this.x);
+      const cy = Math.round(this.y + bob);
+      const pulse = 0.65 + Math.sin(this.t * 7) * 0.35;
+
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 61, 184, ${0.28 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(cx, cy);
+      ctx.rotate(this.t * 1.6);
+      ctx.fillStyle = '#18223d';
+      ctx.strokeStyle = '#48e5ff';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-9, -9, 18, 18);
+      ctx.strokeRect(-9, -9, 18, 18);
+      ctx.fillStyle = '#ff3db8';
+      ctx.fillRect(-4, -4, 8, 8);
+      ctx.restore();
+
+      ctx.save();
+      ctx.font = 'bold 9px Consolas, monospace';
+      ctx.fillStyle = '#ff9be0';
+      ctx.textAlign = 'center';
+      ctx.fillText('DATA', cx, cy - 18);
+      ctx.restore();
+
+      if (debug) {
+        const hb = this.getHitbox();
+        ctx.strokeStyle = '#ff3db8';
+        ctx.strokeRect(hb.x, hb.y, hb.w, hb.h);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Projectile & Impact Pool
   // ---------------------------------------------------------------------------
   class Projectile {
@@ -337,9 +493,10 @@
       this.owner = cfg.owner; // 'player' | 'enemy'
       this.x = cfg.x;
       this.y = cfg.y;
+      this.originX = cfg.originX !== undefined ? cfg.originX : cfg.x;
       this.vx = cfg.vx;
       this.vy = cfg.vy || 0;
-      this.facing = cfg.vx >= 0 ? 1 : -1;
+      this.facing = cfg.facing !== undefined ? cfg.facing : (cfg.vx >= 0 ? 1 : -1);
       this.row = cfg.row; // bullets.png row: 0=player, 1=light, 2=heavy, 3=drone
       this.frames = cfg.frames; // array of frame indices in bullets[row]
       this.scale = cfg.scale || 0.28;
@@ -357,6 +514,12 @@
       this.tier = cfg.tier || 0; // 0 normal, 1 spiral, 2 beam
       this.rotation = cfg.rotation || 0;
       this.canBreakShield = !!cfg.canBreakShield;
+      this.gravity = cfg.gravity || 0;       // for arcing mortar bombs
+      this.homing = cfg.homing || 0;         // turning speed for boss missiles
+      this.speed = cfg.speed || Math.hypot(this.vx, this.vy);
+      this.destructible = !!cfg.destructible; // missiles shootable by player!
+      this.hp = cfg.hp || 18;
+      this.isMissile = !!cfg.isMissile;
     }
 
     getHitbox() {
@@ -365,12 +528,40 @@
 
     update(dt, level, game) {
       if (!this.active) return;
+
+      // Gentle homing steering for boss shoulder micro-missiles
+      if (this.homing > 0 && game.player && game.player.alive) {
+        const tx = game.player.x;
+        const ty = game.player.y - game.player.h * 0.5;
+        const desired = Math.atan2(ty - this.y, tx - this.x);
+        const cur = Math.atan2(this.vy, this.vx);
+        let diff = desired - cur;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const turn = clamp(diff, -this.homing * dt, this.homing * dt);
+        const nextAng = cur + turn;
+        this.vx = Math.cos(nextAng) * this.speed;
+        this.vy = Math.sin(nextAng) * this.speed;
+        this.facing = 1;
+        this.rotation = nextAng;
+        if (Math.random() < 0.75) {
+          game.spawnParticles(this.x - Math.cos(nextAng) * 12, this.y - Math.sin(nextAng) * 12, '#cbd5f5', 1, 0.28);
+        }
+      }
+
+      if (this.gravity > 0) {
+        this.vy = Math.min(680, this.vy + this.gravity * dt);
+        this.facing = 1;
+        this.rotation = Math.atan2(this.vy, this.vx);
+      }
+
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       this.life -= dt;
       this.animTime += dt;
       if (this.life <= 0) {
-        this.active = false;
+        if (this.isMissile || this.gravity > 0) this.detonate(game);
+        else this.active = false;
         return;
       }
 
@@ -389,18 +580,43 @@
         }
       }
 
-      // Crouch-cover barriers block enemy horizontal shots and player low shots when hitting the cover box directly
+      // Crouch-cover barriers block enemy shots and distant player shots,
+      // while allowing M'aid to peek-fire cleanly past her OWN nearby cover!
       for (let i = 0; i < level.covers.length; i++) {
         const c = level.covers[i];
         if (aabbOverlap(hb, c)) {
-          // Charged piercing beams punch straight through cover!
-          if (this.owner === 'player' && this.tier === 2) continue;
+          if (this.owner === 'player') {
+            if (this.tier === 2 || Math.abs(this.x - this.originX) < 68) continue;
+          }
+          if (this.gravity > 0 || this.isMissile) {
+            this.detonate(game);
+            return;
+          }
           this.detonate(game);
           return;
         }
       }
 
       if (this.owner === 'player') {
+        // Player shots can intercept & shoot down boss homing missiles!
+        for (let i = 0; i < game.projectiles.length; i++) {
+          const op = game.projectiles[i];
+          if (!op.active || op.owner !== 'enemy' || !op.destructible || this.hitIds.has(op)) continue;
+          if (aabbOverlap(hb, op.getHitbox())) {
+            this.hitIds.add(op);
+            op.hp -= this.damage;
+            if (op.hp <= 0) {
+              op.active = false;
+              game.audio.playExplosion(false);
+              game.spawnImpact(2, op.x, op.y, 0.34);
+              game.spawnParticles(op.x, op.y, '#ffae3b', 8);
+              game.addScore(50, op.x, op.y - 12, false);
+            }
+            if (this.pierce > 0) this.pierce--;
+            else { this.detonate(game); return; }
+          }
+        }
+
         // Destructibles
         for (let i = 0; i < level.destructibles.length; i++) {
           const d = level.destructibles[i];
@@ -419,12 +635,13 @@
         }
 
         // Enemies & Boss
+        const knockDir = this.vx === 0 ? 1 : (this.vx >= 0 ? 1 : -1);
         for (let i = 0; i < game.enemies.length; i++) {
           const e = game.enemies[i];
           if (!e.alive || e.dying || this.hitIds.has(e)) continue;
           if (aabbOverlap(hb, e.getHitbox())) {
             this.hitIds.add(e);
-            const hitResult = e.takeDamage(this.damage, this.facing * this.knockback, this, game);
+            const hitResult = e.takeDamage(this.damage, knockDir * this.knockback, this, game);
             if (hitResult === 'blocked') {
               game.spawnImpact(0, this.x, this.y, 0.22);
               game.spawnParticles(this.x, this.y, '#48e5ff', 6);
@@ -450,8 +667,10 @@
       } else {
         // Enemy projectile vs Player
         const p = game.player;
+        const knockDir = this.vx >= 0 ? 1 : -1;
         if (p.alive && aabbOverlap(hb, p.getHitbox())) {
-          p.takeDamage(this.damage, this.facing * this.knockback, game);
+          if (p.dashInvuln) return; // Dash i-frames phase cleanly through bullets!
+          p.takeDamage(this.damage, knockDir * this.knockback, game);
           this.detonate(game);
           return;
         }
@@ -467,7 +686,7 @@
         game.addShake(5);
         game.spawnParticles(this.x, this.y, '#ff9a3c', 12);
         const p = game.player;
-        if (p.alive) {
+        if (p.alive && !p.dashInvuln) {
           const pb = p.getHitbox();
           const px = pb.x + pb.w * 0.5;
           const py = pb.y + pb.h * 0.5;
@@ -482,11 +701,27 @@
     draw(ctx, assets, debug) {
       if (!this.active) return;
       const idx = this.frames[Math.floor(this.animTime * 16) % this.frames.length];
-      assets.drawBullet(ctx, this.row, idx, this.x, this.y, this.scale, this.facing, {
-        scaleX: this.scaleX,
-        scaleY: this.scaleY,
-        rotation: this.rotation,
-      });
+      if (this.isMissile) {
+        // Crisp custom shoulder micro-missile visual with glowing amber tail
+        ctx.save();
+        ctx.translate(Math.round(this.x), Math.round(this.y));
+        ctx.rotate(this.rotation);
+        ctx.fillStyle = '#36415c';
+        ctx.fillRect(-10, -4, 18, 8);
+        ctx.fillStyle = '#ff4757';
+        ctx.fillRect(6, -3, 5, 6);
+        ctx.fillStyle = '#ffae3b';
+        ctx.fillRect(-14, -3, 5, 6);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-12, -1, 3, 2);
+        ctx.restore();
+      } else {
+        assets.drawBullet(ctx, this.row, idx, this.x, this.y, this.scale, this.facing, {
+          scaleX: this.scaleX,
+          scaleY: this.scaleY,
+          rotation: this.rotation,
+        });
+      }
       if (debug) {
         const hb = this.getHitbox();
         ctx.strokeStyle = this.owner === 'player' ? '#ff3db8' : '#ff9f43';
@@ -542,17 +777,27 @@
       this.vy = 0;
       this.w = 34;
       this.standH = 74;
-      this.crouchH = 44;
+      this.crouchH = 36;
       this.h = this.standH;
       this.facing = 1;
 
       this.maxHp = 100;
       this.hp = 100;
       this.alive = true;
+      this.coolMult = 1.0;
+      this.heatMult = 1.0;
+      this.chargeMult = 1.0;
+      this.dashInvulnDur = 0.16;
+      this.dashCooldownBase = 0.34;
+      this.dmgMult = 1.0;
+      this.maxTeaFlasks = 1;
+      this.teaFlasks = 1;
+      this.aimAngle = 0;
 
       // Grounding, jump & ladder
       this.grounded = false;
       this.wasGrounded = false;
+      this.standingOnOneWay = false;
       this.coyoteTimer = 0;
       this.jumpBuffer = 0;
       this.dropThroughTimer = 0;
@@ -560,9 +805,11 @@
       this.landTimer = 0;
       this.standingPlatform = null;
 
-      // Dash (Mega Man X feel)
+      // Dash (Mega Man X feel + i-frames)
       this.dashTimer = 0;
       this.dashCooldown = 0;
+      this.dashInvulnTimer = 0;
+      this.dashInvuln = false;
       this.dashAirUsed = false;
       this.dashDir = 1;
       this.afterimages = [];
@@ -598,6 +845,20 @@
       this.muzzle = { x: x + 36, y: y - 42 };
     }
 
+    applyStats(stats) {
+      if (!stats) return;
+      this.maxHp = stats.maxHp;
+      this.hp = stats.maxHp;
+      this.coolMult = stats.coolMult;
+      this.heatMult = stats.heatMult;
+      this.chargeMult = stats.chargeMult;
+      this.dashInvulnDur = stats.dashInvulnDur;
+      this.dashCooldownBase = stats.dashCooldown;
+      this.dmgMult = stats.dmgMult;
+      this.maxTeaFlasks = stats.teaFlasks;
+      this.teaFlasks = stats.teaFlasks;
+    }
+
     getHitbox() {
       return {
         x: this.x - this.w * 0.5,
@@ -608,20 +869,24 @@
     }
 
     computeMuzzle() {
-      const mx = this.x + this.facing * (this.crouching ? 44 : 48);
-      const my = this.y - (this.crouching ? 27 : 44);
+      const mx = this.x + this.facing * (this.crouching ? 42 : 48);
+      const my = this.y - (this.crouching ? 34 : 44);
       this.muzzle.x = mx;
       this.muzzle.y = my;
       return this.muzzle;
     }
 
     takeDamage(dmg, knockX, game) {
-      if (!this.alive || this.invulnTimer > 0) return;
-      this.hp = Math.max(0, this.hp - dmg);
+      if (!this.alive || this.invulnTimer > 0 || this.dashInvuln) return;
+      const scaledDmg = Math.max(1, Math.round(dmg * (game.diffMult ? game.diffMult.enemyDmg : 1)));
+      this.hp = Math.max(0, this.hp - scaledDmg);
+      game.damageTaken = (game.damageTaken || 0) + scaledDmg;
       this.invulnTimer = 1.05;
       this.hurtTimer = 0.28;
       this.hitFlash = 0.14;
       this.dashTimer = 0;
+      this.dashInvulnTimer = 0;
+      this.dashInvuln = false;
       this.onLadder = false;
       this.vx = knockX || -this.facing * 230;
       this.vy = -270;
@@ -655,10 +920,26 @@
       if (this.fireCooldown > 0) this.fireCooldown -= dt;
       if (this.fireAnimTimer > 0) this.fireAnimTimer -= dt;
       if (this.dashCooldown > 0) this.dashCooldown -= dt;
+      if (this.dashInvulnTimer > 0) {
+        this.dashInvulnTimer -= dt;
+        this.dashInvuln = true;
+      } else {
+        this.dashInvuln = false;
+      }
       if (this.dropThroughTimer > 0) this.dropThroughTimer -= dt;
       if (this.landTimer > 0) this.landTimer -= dt;
       if (this.overchargeTimer > 0) this.overchargeTimer -= dt;
       if (this.ventSmokeTimer > 0) this.ventSmokeTimer -= dt;
+
+      // Emergency Cyber-Tea Flask ([Q])
+      if (input.teaPressed && this.teaFlasks > 0 && this.hp < this.maxHp && this.hurtTimer <= 0) {
+        this.teaFlasks--;
+        this.hp = Math.min(this.maxHp, this.hp + 45);
+        game.audio.playTeaPour();
+        game.spawnParticles(this.x, this.y - 44, '#5effa8', 12);
+        game.spawnParticles(this.x, this.y - 44, '#ffae3b', 8);
+        game.spawnFloatingText(this.x, this.y - this.h - 16, 'CYBER-TEA +45 HP', '#5effa8');
+      }
 
       // Update dash afterimages
       for (let i = this.afterimages.length - 1; i >= 0; i--) {
@@ -668,7 +949,7 @@
 
       // Heat cooling & overheat recovery
       if (this.overheated) {
-        this.overheatTimer -= dt;
+        this.overheatTimer -= dt * this.coolMult;
         this.heat = Math.max(0, (this.overheatTimer / 1.05) * 100);
         if (Math.random() < 0.45) {
           const m = this.computeMuzzle();
@@ -679,7 +960,7 @@
           this.heat = 0;
         }
       } else if (!input.fire && this.fireCooldown <= 0) {
-        const coolRate = this.overchargeTimer > 0 ? 75 : 38;
+        const coolRate = (this.overchargeTimer > 0 ? 75 : 38) * this.coolMult;
         if (this.heat > 58 && this.ventSmokeTimer <= 0) {
           this.ventSmokeTimer = 0.28;
         }
@@ -691,18 +972,7 @@
         game.spawnSmoke(m.x, m.y - 4);
       }
 
-      // Jump buffer & coyote time
-      if (input.jumpPressed) this.jumpBuffer = 0.12;
-      else if (this.jumpBuffer > 0) this.jumpBuffer -= dt;
-
-      if (this.grounded) {
-        this.coyoteTimer = 0.11;
-        this.dashAirUsed = false;
-      } else if (this.coyoteTimer > 0) {
-        this.coyoteTimer -= dt;
-      }
-
-      // Ladder detection
+      // Ladder detection (must happen before jump buffer so W/Up near ladders climbs cleanly!)
       const hb = this.getHitbox();
       let touchingLadder = null;
       for (let i = 0; i < level.ladders.length; i++) {
@@ -713,33 +983,58 @@
         }
       }
 
+      // Jump buffer: Space always jumps; W/Up only jumps when NOT grabbing/standing on a ladder
+      const jumpPressForFloor = input.spaceJumpPressed || (!touchingLadder && !this.onLadder && input.upPressed);
+      const jumpHeldForFloor = input.spaceJump || (!touchingLadder && !this.onLadder && input.up);
+      if (jumpPressForFloor) this.jumpBuffer = 0.12;
+      else if (this.jumpBuffer > 0) this.jumpBuffer -= dt;
+
+      if (this.grounded) {
+        this.coyoteTimer = 0.11;
+        this.dashAirUsed = false;
+      } else if (this.coyoteTimer > 0) {
+        this.coyoteTimer -= dt;
+      }
+
       if (this.hurtTimer <= 0) {
-        // Enter ladder
+        let enteredLadderThisFrame = false;
+        // Enter ladder cleanly without same-frame eject!
         if (touchingLadder && !this.onLadder && (input.up || (input.down && !this.grounded))) {
           this.onLadder = true;
+          enteredLadderThisFrame = true;
           this.dashTimer = 0;
+          this.dashInvulnTimer = 0;
+          this.jumpBuffer = 0;
           this.vx = 0;
           this.vy = 0;
           this.x = touchingLadder.x + touchingLadder.w * 0.5;
         }
 
         if (this.onLadder) {
-          if (!touchingLadder || input.jumpPressed) {
+          if (!touchingLadder) {
             this.onLadder = false;
-            if (input.jumpPressed) {
-              this.vy = -510;
-              game.audio.playJump();
-            }
+          } else if (!enteredLadderThisFrame && input.spaceJumpPressed) {
+            this.onLadder = false;
+            this.vy = -510;
+            game.audio.playJump();
           } else {
             this.crouching = false;
             this.h = this.standH;
             this.vx = (input.right ? 1 : 0) * 110 - (input.left ? 1 : 0) * 110;
-            this.vy = (input.down ? 1 : 0) * 210 - (input.up ? 1 : 0) * 210;
+            this.vy = (input.down ? 1 : 0) * 220 - (input.up ? 1 : 0) * 220;
             if (input.left) this.facing = -1;
             if (input.right) this.facing = 1;
             this.x += this.vx * dt;
             this.y += this.vy * dt;
             this.grounded = false;
+            // Clean dismount when climbing past top of ladder onto the catwalk
+            if (input.up && this.y <= touchingLadder.y + 4) {
+              this.y = touchingLadder.y;
+              this.vy = 0;
+              this.onLadder = false;
+              this.grounded = true;
+              this.standingOnOneWay = true;
+            }
           }
         } else {
           // Normal & Dash platforming controls
@@ -748,10 +1043,12 @@
             this.facing = moveDir;
           }
 
-          // Trigger Cyber-Dash (Shift or K press)
+          // Trigger Cyber-Dash (Shift or K press) with phase i-frames!
           if (input.dashPressed && this.dashCooldown <= 0 && (this.grounded || !this.dashAirUsed)) {
             this.dashTimer = 0.21;
-            this.dashCooldown = 0.34;
+            this.dashCooldown = this.dashCooldownBase;
+            this.dashInvulnTimer = this.dashInvulnDur;
+            this.dashInvuln = true;
             this.dashDir = moveDir !== 0 ? moveDir : this.facing;
             this.facing = this.dashDir;
             if (!this.grounded) this.dashAirUsed = true;
@@ -766,12 +1063,13 @@
           this.crouching = this.grounded && input.down && this.dashTimer <= 0;
           this.h = this.crouching ? this.crouchH : this.standH;
 
-          // Drop through one-way platforms (Down + Jump)
-          if (this.crouching && input.jumpPressed) {
-            this.dropThroughTimer = 0.22;
+          // Drop through one-way platforms ONLY when actually standing on one!
+          if (this.crouching && input.spaceJumpPressed && this.standingOnOneWay) {
+            this.dropThroughTimer = 0.24;
             this.jumpBuffer = 0;
             this.y += 4;
             this.grounded = false;
+            this.standingOnOneWay = false;
             this.crouching = false;
             this.h = this.standH;
           }
@@ -813,7 +1111,7 @@
           }
 
           // Variable jump height cut on early release
-          if (!input.jump && this.vy < -200) {
+          if (!jumpHeldForFloor && this.vy < -200) {
             this.vy *= 0.56;
           }
 
@@ -848,7 +1146,8 @@
           }
         }
 
-        // Laser Cannon Fire + Charge System
+        // Laser Cannon Fire + Charge System + 8-Way / Mouse Aim
+        this.aimAngle = this.computeAimAngle(input, game);
         this._updateWeapon(dt, input, game);
       } else {
         // Knockback during hurt state
@@ -861,10 +1160,12 @@
 
       // Pit fall safety
       if (this.y > level.height + 110) {
+        this.dashInvuln = false;
+        this.invulnTimer = 0;
         this.takeDamage(25, 0, game);
         if (this.alive) {
-          this.x = level.lastSafeX || level.spawn.x;
-          this.y = level.lastSafeY || level.spawn.y;
+          this.x = level.lastSafeX || (game.checkpoint ? game.checkpoint.x : level.spawn.x);
+          this.y = level.lastSafeY || (game.checkpoint ? game.checkpoint.y : level.spawn.y);
           this.vx = 0;
           this.vy = 0;
         }
@@ -877,6 +1178,29 @@
       this._updateAnimation(dt, input, game);
     }
 
+    computeAimAngle(input, game) {
+      const aimMode = (game.save && game.save.data.settings.aimMode) || '8way';
+      if (aimMode === 'mouse' && input.hasMouse) {
+        const m = this.computeMuzzle();
+        const wx = input.mouseX + game.camX;
+        const wy = input.mouseY + game.camY;
+        const ang = Math.atan2(wy - m.y, wx - m.x);
+        if (input.fire) {
+          this.facing = wx >= this.x ? 1 : -1;
+        }
+        return ang;
+      }
+      // 8-Way directional aiming (default; classic run-and-gun feel!)
+      const holdUp = input.up;
+      const holdDownAir = !this.grounded && input.down;
+      const moveX = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      if (holdUp && moveX !== 0) return moveX > 0 ? -Math.PI / 4 : -3 * Math.PI / 4;
+      if (holdUp && moveX === 0) return -Math.PI / 2;
+      if (holdDownAir && moveX !== 0) return moveX > 0 ? Math.PI / 4 : 3 * Math.PI / 4;
+      if (holdDownAir && moveX === 0) return Math.PI / 2;
+      return this.facing >= 0 ? 0 : Math.PI;
+    }
+
     _updateWeapon(dt, input, game) {
       if (this.overheated) {
         this.chargeTime = 0;
@@ -886,11 +1210,10 @@
 
       const fireDown = input.fire;
       if (input.firePressed && this.fireCooldown <= 0) {
-        // Immediate snappy tap shot!
         this._fireShot(0, game);
         this.chargeTime = 0;
       } else if (fireDown) {
-        this.chargeTime += dt * (this.overchargeTimer > 0 ? 1.55 : 1.0);
+        this.chargeTime += dt * this.chargeMult * (this.overchargeTimer > 0 ? 1.55 : 1.0);
         const ratio = clamp((this.chargeTime - 0.14) / 0.82, 0, 1);
         game.audio.updateChargeHum(ratio);
         if (ratio > 0.2 && Math.random() < 0.55) {
@@ -908,7 +1231,6 @@
           });
         }
       } else if (this.wasFireHeld && !fireDown) {
-        // Release charged shot!
         game.audio.stopChargeHum();
         if (this.chargeTime >= 0.92) {
           this._fireShot(2, game);
@@ -922,11 +1244,15 @@
 
     _fireShot(tier, game) {
       const m = this.computeMuzzle();
+      const ang = this.aimAngle !== undefined ? this.aimAngle : (this.facing >= 0 ? 0 : Math.PI);
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+
       this.fireAnimTier = tier;
       this.fireAnimTimer = tier === 2 ? 0.38 : tier === 1 ? 0.28 : 0.18;
       this.fireCooldown = tier === 2 ? 0.28 : tier === 1 ? 0.18 : 0.13;
 
-      const heatMul = this.overchargeTimer > 0 ? 0.35 : 1.0;
+      const heatMul = this.heatMult * (this.overchargeTimer > 0 ? 0.35 : 1.0);
       const heatAdd = (tier === 2 ? 34 : tier === 1 ? 20 : 8) * heatMul;
       this.heat = Math.min(100, this.heat + heatAdd);
       if (this.heat >= 100) {
@@ -937,58 +1263,73 @@
       }
 
       game.audio.playLaser(tier);
-      game.spawnImpact(0, m.x + this.facing * 8, m.y, tier === 2 ? 0.42 : tier === 1 ? 0.32 : 0.24, 'muzzle', this.facing);
+      game.spawnImpact(0, m.x + ca * 10, m.y + sa * 10, tier === 2 ? 0.42 : tier === 1 ? 0.32 : 0.24, 'muzzle', this.facing);
+
+      const dmgScale = this.dmgMult;
+      const isAngled = Math.abs(sa) > 0.08;
+      const bFacing = isAngled ? 1 : (ca >= 0 ? 1 : -1);
+      const bRot = isAngled ? ang : 0;
 
       if (tier === 0) {
         game.spawnProjectile({
           owner: 'player',
-          x: m.x + this.facing * 10,
-          y: m.y,
-          vx: this.facing * 790,
+          x: m.x + ca * 10,
+          y: m.y + sa * 10,
+          originX: this.x,
+          vx: ca * 790,
+          vy: sa * 790,
+          facing: bFacing,
+          rotation: bRot,
           row: 0,
           frames: [3],
           scale: 0.27,
-          w: 36, h: 16,
-          damage: 18,
+          w: isAngled ? 28 : 36, h: isAngled ? 28 : 16,
+          damage: Math.round(18 * dmgScale),
           pierce: 0,
           knockback: 110,
           tier: 0,
         });
       } else if (tier === 1) {
-        // Spiral Charge Pulse
         game.addShake(3);
-        if (!this.grounded) this.vx -= this.facing * 65;
+        if (!this.grounded) this.vx -= ca * 65;
         game.spawnProjectile({
           owner: 'player',
-          x: m.x + this.facing * 14,
-          y: m.y,
-          vx: this.facing * 860,
+          x: m.x + ca * 14,
+          y: m.y + sa * 14,
+          originX: this.x,
+          vx: ca * 860,
+          vy: sa * 860,
+          facing: bFacing,
+          rotation: bRot,
           row: 0,
           frames: [4],
           scale: 0.36,
-          w: 52, h: 26,
-          damage: 44,
+          w: isAngled ? 42 : 52, h: isAngled ? 42 : 26,
+          damage: Math.round(44 * dmgScale),
           pierce: 1,
           knockback: 210,
           tier: 1,
           canBreakShield: true,
         });
       } else {
-        // Overdrive Piercing Magenta Laser Beam!
         game.addShake(6.5);
         game.triggerHitstop(0.032);
-        this.vx -= this.facing * (this.grounded ? 155 : 120);
+        this.vx -= ca * (this.grounded ? 155 : 120);
         game.spawnProjectile({
           owner: 'player',
-          x: m.x + this.facing * 28,
-          y: m.y,
-          vx: this.facing * 1050,
+          x: m.x + ca * 28,
+          y: m.y + sa * 28,
+          originX: this.x,
+          vx: ca * 1050,
+          vy: sa * 1050,
+          facing: bFacing,
+          rotation: bRot,
           row: 0,
           frames: [6, 5],
           scaleX: 0.72,
           scaleY: 0.44,
-          w: 110, h: 36,
-          damage: 90,
+          w: isAngled ? 68 : 110, h: isAngled ? 68 : 36,
+          damage: Math.round(90 * dmgScale),
           pierce: 6,
           knockback: 310,
           tier: 2,
@@ -1109,15 +1450,45 @@
         });
       }
 
+      // Subtle cyan-magenta phase shimmer during Dash I-Frames
+      if (this.dashInvuln) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(72, 229, 255, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(Math.round(this.x), Math.round(this.y - this.h * 0.5), 24, this.h * 0.54, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Crisp translucent/white damage pulse on invulnerability (never vanishes completely!)
       const invulnPulse = this.invulnTimer > 0 && Math.floor(this.invulnTimer * 18) % 2 === 0;
-      const spriteAlpha = invulnPulse ? 0.52 : 1.0;
+      const spriteAlpha = invulnPulse ? 0.52 : (this.dashInvuln ? 0.85 : 1.0);
       const spriteFlash = this.hitFlash > 0 || invulnPulse;
       assets.drawSprite(ctx, 'player_maid', this.animRow, this.animCol, this.x, this.y, this.scale, this.facing, {
         alpha: spriteAlpha,
         flashWhite: spriteFlash,
         debug,
       });
+
+      // Subtle tactical aim vector when aiming diagonally/vertically in 8-way mode
+      if (Math.abs(Math.sin(this.aimAngle || 0)) > 0.12) {
+        const m = this.computeMuzzle();
+        const tx = m.x + Math.cos(this.aimAngle) * 58;
+        const ty = m.y + Math.sin(this.aimAngle) * 58;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(72, 229, 255, 0.55)';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ff3db8';
+        ctx.fillRect(tx - 2.5, ty - 2.5, 5, 5);
+        ctx.restore();
+      }
 
       // Cannon Charge Aura glow around muzzle
       if (this.chargeTime > 0.16 && !this.overheated) {
@@ -1142,7 +1513,6 @@
         ctx.strokeStyle = '#5effa8';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(hb.x, hb.y, hb.w, hb.h);
-        // Active muzzle reticle
         const m = this.computeMuzzle();
         ctx.fillStyle = '#ff3db8';
         ctx.fillRect(m.x - 3, m.y - 3, 6, 6);
@@ -1175,6 +1545,7 @@
       this.alive = true;
       this.dying = false;
       this.deathTimer = 0;
+      this.maxDeathTimer = 0.42;
       this.hitFlash = 0;
       this.hurtTimer = 0;
       this.grounded = false;
@@ -1184,6 +1555,7 @@
       this.animCol = 0;
       this.animTime = Math.random() * 4;
       this.isBoss = false;
+      this.isMiniBoss = false;
     }
 
     getHitbox() {
@@ -1203,14 +1575,15 @@
       if (this.hp <= 0) {
         this.hp = 0;
         this.dying = true;
-        this.deathTimer = this.isBoss ? 1.5 : 0.42;
+        this.maxDeathTimer = this.isBoss ? 1.5 : (this.isMiniBoss ? 0.95 : 0.42);
+        this.deathTimer = this.maxDeathTimer;
         this.vx = (knockX || 0) * 0.35;
-        game.addScore(this.scoreValue, this.x, this.y - this.h - 16);
-        game.audio.playExplosion(this.isBoss || this.maxHp >= 140);
-        game.addShake(this.isBoss ? 14 : this.maxHp >= 140 ? 7 : 3.5);
-        game.spawnImpact(this.maxHp >= 140 ? 2 : 1, this.x, this.y - this.h * 0.5, this.isBoss ? 0.85 : 0.44);
-        game.spawnParticles(this.x, this.y - this.h * 0.5, '#ff8e3c', this.isBoss ? 36 : 14);
-        if (!this.isBoss && Math.random() < 0.32) {
+        game.addScore(this.scoreValue, this.x, this.y - this.h - 16, true);
+        game.audio.playExplosion(this.isBoss || this.isMiniBoss || this.maxHp >= 140);
+        game.addShake(this.isBoss ? 14 : this.isMiniBoss ? 10 : this.maxHp >= 140 ? 7 : 3.5);
+        game.spawnImpact(this.maxHp >= 140 ? 2 : 1, this.x, this.y - this.h * 0.5, this.isBoss ? 0.85 : this.isMiniBoss ? 0.72 : 0.44);
+        game.spawnParticles(this.x, this.y - this.h * 0.5, '#ff8e3c', this.isBoss ? 36 : this.isMiniBoss ? 24 : 14);
+        if (!this.isBoss && !this.isMiniBoss && Math.random() < 0.32) {
           game.pickups.push(new Pickup(this.x, this.y - 16, Math.random() < 0.65 ? 'hp' : 'coolant'));
         }
       }
@@ -1218,7 +1591,7 @@
     }
 
     drawHealthBar(ctx) {
-      if (this.isBoss || this.dying || this.hp >= this.maxHp) return;
+      if (this.isBoss || this.isMiniBoss || this.dying || this.hp >= this.maxHp) return;
       const bw = 38;
       const bx = Math.round(this.x - bw * 0.5);
       const by = Math.round(this.y - this.h - 10);
@@ -1232,7 +1605,7 @@
       if (!this.alive) return;
       assets.drawSprite(ctx, this.sheetKey, this.animRow, this.animCol, this.x, this.y, this.scale, this.facing, {
         flashWhite: this.hitFlash > 0,
-        alpha: this.dying ? Math.max(0.2, this.deathTimer / 0.42) : 1,
+        alpha: this.dying ? Math.max(0.15, this.deathTimer / (this.maxDeathTimer || 0.42)) : 1,
         debug,
       });
       this.drawHealthBar(ctx);
@@ -1727,6 +2100,9 @@
       this.slamTargetX = cfg.x;
       this.slamHasSlammed = false;
       this.explosionTimer = 0;
+      this.phase2Triggered = false;
+      this.missileCount = 0;
+      this.missileTimer = 0;
     }
 
     takeDamage(dmg, knockX, proj, game) {
@@ -1745,7 +2121,7 @@
         this.shieldActive = false;
         this.state = 'vent';
         this.stateTimer = 1.05;
-        game.audio.playExplosion(false);
+        game.audio.playShieldBreak();
         game.addShake(8);
         game.spawnParticles(this.x + this.facing * 35, this.y - 62, '#48e5ff', 22);
         game.spawnFloatingText(this.x, this.y - this.h - 20, 'SHIELD BREAK!', '#48e5ff');
@@ -1784,6 +2160,14 @@
       }
 
       const phase2 = this.hp < this.maxHp * 0.52;
+      if (phase2 && !this.phase2Triggered) {
+        this.phase2Triggered = true;
+        game.addShake(9);
+        game.spawnParticles(this.x, this.y - 90, '#ffae3b', 20);
+        game.spawnFloatingText(this.x, this.y - this.h - 24, 'PHASE 2 — MISSILE PODS ARMED!', '#ff4757');
+        if (game.codec) game.codec.trigger('s3_boss_p2');
+      }
+
       const dx = player.x - this.x;
       this.hitWall = 0;
 
@@ -1848,7 +2232,7 @@
             this.animCol = Math.min(2, Math.floor(this.animTime * 9) % 3);
           } else {
             this.vx *= 0.9;
-            this.vy += 450 * dt; // Fast dive slam!
+            this.vy += 450 * dt;
             this.animRow = 3;
             this.animCol = 3;
           }
@@ -1859,7 +2243,6 @@
             game.audio.playExplosion(true);
             game.addShake(11);
             game.spawnParticles(this.x, this.y, '#48e5ff', 18);
-            // Send ground plasma shockwaves left & right!
             for (const dir of [-1, 1]) {
               game.spawnProjectile({
                 owner: 'enemy',
@@ -1885,6 +2268,51 @@
             this.stateTimer = 0.85;
           }
         }
+      } else if (this.state === 'missile_salvo') {
+        this.shieldActive = false;
+        this.facing = dx >= 0 ? 1 : -1;
+        this.vx *= 0.8;
+        this.animRow = 0;
+        this.animCol = Math.floor(this.animTime * 6) % 6;
+        this.missileTimer -= dt;
+        if (this.missileTimer <= 0 && this.missileCount > 0) {
+          const podSide = this.missileCount % 2 === 0 ? -1 : 1;
+          const mx = this.x + podSide * 30;
+          const my = this.y - 102;
+          const initAng = -Math.PI * 0.5 + podSide * 0.38;
+          const spd = 250;
+          game.audio.playMissileLaunch();
+          game.addShake(2.5);
+          game.spawnParticles(mx, my, '#cbd5f5', 8, 0.35);
+          game.spawnProjectile({
+            owner: 'enemy',
+            x: mx,
+            y: my,
+            vx: Math.cos(initAng) * spd,
+            vy: Math.sin(initAng) * spd,
+            speed: spd,
+            homing: 2.35,
+            isMissile: true,
+            destructible: true,
+            hp: 18,
+            facing: 1,
+            rotation: initAng,
+            row: 2,
+            frames: [3, 4],
+            scale: 0.22,
+            w: 22, h: 16,
+            damage: 18,
+            splash: 42,
+            knockback: 200,
+            life: 3.1,
+          });
+          this.missileCount--;
+          this.missileTimer = 0.34;
+        }
+        if (this.missileCount <= 0 && this.stateTimer <= 0) {
+          this.state = 'vent';
+          this.stateTimer = 0.85;
+        }
       } else if (this.state === 'barrage') {
         this.shieldActive = false;
         this.facing = dx >= 0 ? 1 : -1;
@@ -1892,11 +2320,10 @@
         this.barrageShotTimer -= dt;
         this.animRow = 4;
         if (this.barrageShotTimer > 0.16) {
-          this.animCol = 0; // Charging cyan glow
+          this.animCol = 0;
         } else if (this.barrageShotTimer > 0) {
           this.animCol = 1;
         } else {
-          // Fire alternating high & low plasma rounds!
           const highShot = this.barrageCount % 2 === 0;
           const mx = this.x + this.facing * 56;
           const my = this.y - (highShot ? 62 : 34);
@@ -1929,7 +2356,7 @@
         this.shieldActive = false;
         this.vx *= 0.82;
         this.animRow = 4;
-        this.animCol = 4; // Smoking barrel punish window!
+        this.animCol = 4;
         if (Math.random() < 0.35) {
           game.spawnSmoke(this.x + this.facing * 45, this.y - 54);
         }
@@ -1949,7 +2376,7 @@
 
     _chooseNextPattern(phase2, player, game) {
       const order = phase2
-        ? ['barrage', 'dash', 'jump_slam', 'shield', 'dash']
+        ? ['missile_salvo', 'barrage', 'dash', 'jump_slam', 'shield']
         : ['barrage', 'shield', 'jump_slam', 'dash'];
       const next = order[this.patternIndex % order.length];
       this.patternIndex++;
@@ -1970,6 +2397,11 @@
       } else if (next === 'shield') {
         this.state = 'shield';
         this.stateTimer = 1.5;
+      } else if (next === 'missile_salvo') {
+        this.state = 'missile_salvo';
+        this.missileCount = 3;
+        this.missileTimer = 0.25;
+        this.stateTimer = 1.5;
       } else {
         this.state = 'barrage';
         this.barrageCount = phase2 ? 4 : 3;
@@ -1979,10 +2411,376 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Stage 1 Mini-Boss: AEGIS VALKYRIE-04 (Elite Gunship Drone, 3 patterns!)
+  // ---------------------------------------------------------------------------
+  class ValkyrieAce extends Enemy {
+    constructor(cfg) {
+      super({
+        ...cfg,
+        w: 76, h: 58, hp: 320, scoreValue: 2200,
+        sheetKey: 'enemy_drone', scale: 0.58, knockResist: 0.25,
+      });
+      this.isMiniBoss = true;
+      this.name = 'AEGIS VALKYRIE-04';
+      this.baseY = cfg.y || 210;
+      this.minX = cfg.minX || cfg.x - 280;
+      this.maxX = cfg.maxX || cfg.x + 280;
+      this.state = 'hover'; // hover | strafe | lock_burst | rush
+      this.stateTimer = 1.1;
+      this.patternIdx = 0;
+      this.burstLeft = 0;
+      this.shotTimer = 0;
+      this.targetX = cfg.x;
+      this.targetY = cfg.y + 120;
+      this.summoned = false;
+      this.rushVx = 0;
+    }
+
+    getHitbox() {
+      return { x: this.x - this.w * 0.5, y: this.y - this.h * 0.5, w: this.w, h: this.h };
+    }
+
+    update(dt, level, player, game) {
+      this.animTime += dt;
+      if (this.hitFlash > 0) this.hitFlash -= dt;
+      if (this.hurtTimer > 0) this.hurtTimer -= dt;
+
+      if (this.dying) {
+        this.deathTimer -= dt;
+        this.animRow = 5;
+        this.animCol = this.deathTimer > 0.5 ? 2 : (this.deathTimer > 0.25 ? 3 : 4);
+        this.y += 70 * dt;
+        if (Math.random() < 0.35) {
+          game.spawnImpact(2, this.x + (Math.random() - 0.5) * 44, this.y + (Math.random() - 0.5) * 32, 0.45);
+        }
+        if (this.deathTimer <= 0) {
+          this.alive = false;
+          game.onMiniBossDefeated(this);
+        }
+        return;
+      }
+
+      // Summon 1 support drone at 50% HP
+      if (!this.summoned && this.hp < this.maxHp * 0.5) {
+        this.summoned = true;
+        game.spawnFloatingText(this.x, this.y - 46, 'ESCORT DRONE INBOUND!', '#48e5ff');
+        game.enemies.push(new HoverDrone({
+          x: this.minX + 120, y: 175, patrolDist: 160,
+        }));
+      }
+
+      const px = player.x;
+      const py = player.y - player.h * 0.5;
+      this.stateTimer -= dt;
+
+      if (this.state === 'hover') {
+        this.facing = px >= this.x ? 1 : -1;
+        this.x += Math.sin(this.animTime * 2.1) * 90 * dt;
+        this.y = this.baseY + Math.sin(this.animTime * 3.4) * 26;
+        this.animRow = 0;
+        this.animCol = Math.floor(this.animTime * 10) % 6;
+        if (this.stateTimer <= 0) {
+          const p = this.patternIdx % 3;
+          this.patternIdx++;
+          if (p === 0) {
+            this.state = 'lock_burst';
+            this.burstLeft = 3;
+            this.shotTimer = 0.45;
+            this.targetX = px;
+            this.targetY = py;
+            game.audio.playLockOn();
+          } else if (p === 1) {
+            this.state = 'strafe';
+            this.stateTimer = 1.85;
+            this.shotTimer = 0.28;
+          } else {
+            this.state = 'rush';
+            this.facing = px >= this.x ? 1 : -1;
+            this.rushVx = this.facing * 430;
+            this.stateTimer = 0.85;
+            game.audio.playDash();
+          }
+        }
+      } else if (this.state === 'lock_burst') {
+        this.facing = px >= this.x ? 1 : -1;
+        this.targetX = px;
+        this.targetY = py;
+        this.y = this.baseY + Math.sin(this.animTime * 2.5) * 14;
+        this.shotTimer -= dt;
+        this.animRow = 4;
+        this.animCol = this.shotTimer > 0.14 ? 1 : 2;
+        if (this.shotTimer <= 0) {
+          const mx = this.x + this.facing * 34;
+          const my = this.y + 12;
+          const ang = Math.atan2(this.targetY - my, this.targetX - mx);
+          const spd = 460;
+          game.audio.playEnemyShot('drone');
+          game.spawnImpact(3, mx, my, 0.34, 'muzzle', this.facing);
+          game.spawnProjectile({
+            owner: 'enemy', x: mx, y: my,
+            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            facing: 1, rotation: ang,
+            row: 3, frames: [2, 3, 4, 5], scale: 0.34, w: 22, h: 12,
+            damage: 14, knockback: 140,
+          });
+          this.burstLeft--;
+          this.shotTimer = 0.32;
+          if (this.burstLeft <= 0) {
+            this.state = 'hover';
+            this.stateTimer = 1.1;
+          }
+        }
+      } else if (this.state === 'strafe') {
+        this.x += this.facing * 195 * dt;
+        if (this.x < this.minX + 60) this.facing = 1;
+        if (this.x > this.maxX - 60) this.facing = -1;
+        this.y = 185 + Math.sin(this.animTime * 4) * 20;
+        this.animRow = 1;
+        this.animCol = Math.floor(this.animTime * 12) % 6;
+        this.shotTimer -= dt;
+        if (this.shotTimer <= 0) {
+          this.shotTimer = 0.42;
+          game.audio.playEnemyShot('drone');
+          // Downward angled fan shot
+          for (const offset of [-0.24, 0, 0.24]) {
+            const ang = Math.PI * 0.5 + offset;
+            game.spawnProjectile({
+              owner: 'enemy', x: this.x, y: this.y + 24,
+              vx: Math.cos(ang) * 320, vy: Math.sin(ang) * 320,
+              facing: 1, rotation: ang,
+              row: 3, frames: [2, 3, 4, 5], scale: 0.3, w: 18, h: 12,
+              damage: 12, knockback: 110,
+            });
+          }
+        }
+        if (this.stateTimer <= 0) {
+          this.state = 'hover';
+          this.stateTimer = 0.95;
+        }
+      } else if (this.state === 'rush') {
+        this.x += this.rushVx * dt;
+        this.y += (py - this.y) * dt * 2.4;
+        this.animRow = 2;
+        this.animCol = Math.floor(this.animTime * 16) % 6;
+        if (Math.random() < 0.8) {
+          game.spawnParticles(this.x - this.facing * 36, this.y, '#48e5ff', 2, 0.24);
+        }
+        if (this.stateTimer <= 0 || this.x < this.minX + 50 || this.x > this.maxX - 50) {
+          this.state = 'hover';
+          this.stateTimer = 1.0;
+        }
+      }
+
+      this.x = clamp(this.x, this.minX + 42, this.maxX - 42);
+      if (player.alive && aabbOverlap(this.getHitbox(), player.getHitbox())) {
+        player.takeDamage(16, (player.x >= this.x ? 1 : -1) * 230, game);
+      }
+    }
+
+    draw(ctx, assets, debug) {
+      if (!this.alive) return;
+      if (this.state === 'lock_burst' && !this.dying) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(72, 229, 255, 0.72)';
+        ctx.setLineDash([6, 4]);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(this.x + this.facing * 26, this.y + 10);
+        ctx.lineTo(this.targetX, this.targetY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      // Subtle cyan ace aura
+      if (!this.dying) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(72, 229, 255, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(this.x, this.y, 46, 30, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      super.draw(ctx, assets, debug);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stage 2 Mini-Boss: ENFORCER BASTION-IX (Armored Heavy with Mortars & Bull-Rush!)
+  // ---------------------------------------------------------------------------
+  class IroncladBastion extends Enemy {
+    constructor(cfg) {
+      super({
+        ...cfg,
+        w: 66, h: 112, hp: 420, scoreValue: 2800,
+        sheetKey: 'enemy_heavy', scale: 0.60, knockResist: 0.12,
+      });
+      this.isMiniBoss = true;
+      this.name = 'ENFORCER BASTION-IX';
+      this.state = 'march'; // march | mortar | rush | stomp | vent
+      this.stateTimer = 1.0;
+      this.patternIdx = 0;
+      this.mortarLeft = 0;
+      this.mortarTimer = 0;
+    }
+
+    update(dt, level, player, game) {
+      this.animTime += dt;
+      if (this.hitFlash > 0) this.hitFlash -= dt;
+      if (this.hurtTimer > 0) this.hurtTimer -= dt;
+
+      if (this.dying) {
+        this.deathTimer -= dt;
+        this.vx *= 0.85;
+        this.vy = Math.min(MAX_FALL, this.vy + GRAVITY * dt);
+        moveAndCollide(this, dt, level);
+        this.animRow = 5;
+        this.animCol = this.deathTimer > 0.45 ? 3 : 5;
+        if (Math.random() < 0.35) {
+          game.spawnImpact(2, this.x + (Math.random() - 0.5) * 48, this.y - 50 + (Math.random() - 0.5) * 40, 0.5);
+        }
+        if (this.deathTimer <= 0) {
+          this.alive = false;
+          game.onMiniBossDefeated(this);
+        }
+        return;
+      }
+
+      const dx = player.x - this.x;
+      this.hitWall = 0;
+      this.stateTimer -= dt;
+
+      if (this.state === 'march') {
+        this.facing = dx >= 0 ? 1 : -1;
+        this.vx = this.facing * 82;
+        this.animRow = 1;
+        this.animCol = Math.floor(this.animTime * 7) % 6;
+        if (this.stateTimer <= 0) {
+          const p = this.patternIdx % 3;
+          this.patternIdx++;
+          if (p === 0) {
+            this.state = 'mortar';
+            this.mortarLeft = 3;
+            this.mortarTimer = 0.25;
+            this.stateTimer = 1.6;
+          } else if (p === 1) {
+            this.state = 'rush';
+            this.facing = dx >= 0 ? 1 : -1;
+            this.stateTimer = 0.82;
+            game.audio.playDash();
+          } else {
+            this.state = 'stomp';
+            this.vy = -560;
+            this.grounded = false;
+            this.stateTimer = 1.2;
+            game.audio.playJump();
+          }
+        }
+      } else if (this.state === 'mortar') {
+        this.vx *= 0.8;
+        this.facing = dx >= 0 ? 1 : -1;
+        this.animRow = 4;
+        this.mortarTimer -= dt;
+        this.animCol = this.mortarTimer > 0.14 ? 0 : 2;
+        if (this.mortarTimer <= 0 && this.mortarLeft > 0) {
+          const spread = (this.mortarLeft - 2) * 85;
+          const vx = clamp(dx * 0.85 + spread, -340, 340);
+          game.audio.playEnemyShot('heavy');
+          game.addShake(3.5);
+          game.spawnProjectile({
+            owner: 'enemy',
+            x: this.x + this.facing * 32,
+            y: this.y - 78,
+            vx,
+            vy: -470 - Math.random() * 60,
+            gravity: 960,
+            facing: 1,
+            row: 2,
+            frames: [3, 4, 5, 6],
+            scale: 0.34,
+            w: 32, h: 28,
+            damage: 22,
+            splash: 66,
+            knockback: 230,
+            life: 2.5,
+          });
+          this.mortarLeft--;
+          this.mortarTimer = 0.42;
+        }
+        if (this.mortarLeft <= 0 && this.stateTimer <= 0) {
+          this.state = 'vent';
+          this.stateTimer = 0.9;
+        }
+      } else if (this.state === 'rush') {
+        this.vx = this.facing * 430;
+        this.animRow = 2;
+        this.animCol = Math.floor(this.animTime * 13) % 6;
+        if (Math.random() < 0.7) {
+          game.spawnParticles(this.x - this.facing * 36, this.y - 24, '#ffae3b', 2, 0.25);
+        }
+        if (this.stateTimer <= 0 || this.hitWall !== 0) {
+          this.vx = 0;
+          this.state = 'vent';
+          this.stateTimer = 0.95;
+        }
+      } else if (this.state === 'stomp') {
+        this.vx = this.facing * 120;
+        this.animRow = 3;
+        this.animCol = this.vy < 0 ? 1 : 3;
+        if (this.grounded && this.vy >= 0 && this.stateTimer < 0.95) {
+          this.vx = 0;
+          game.audio.playExplosion(true);
+          game.addShake(9);
+          game.spawnParticles(this.x, this.y, '#ffae3b', 16);
+          for (const dir of [-1, 1]) {
+            game.spawnProjectile({
+              owner: 'enemy', x: this.x + dir * 28, y: this.y - 16,
+              vx: dir * 320, row: 2, frames: [3, 4, 5, 6],
+              scale: 0.28, w: 30, h: 22, damage: 18, knockback: 210, life: 1.4,
+            });
+          }
+          this.state = 'vent';
+          this.stateTimer = 0.9;
+        }
+      } else if (this.state === 'vent') {
+        this.vx *= 0.8;
+        this.animRow = 4;
+        this.animCol = 4;
+        if (Math.random() < 0.35) game.spawnSmoke(this.x + this.facing * 42, this.y - 54);
+        if (this.stateTimer <= 0) {
+          this.state = 'march';
+          this.stateTimer = 1.05;
+        }
+      }
+
+      this.vy = Math.min(MAX_FALL, this.vy + GRAVITY * dt);
+      moveAndCollide(this, dt, level);
+
+      if (player.alive && aabbOverlap(this.getHitbox(), player.getHitbox())) {
+        player.takeDamage(20, (player.x >= this.x ? 1 : -1) * 260, game);
+      }
+    }
+
+    draw(ctx, assets, debug) {
+      if (!this.alive) return;
+      if (!this.dying) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 174, 59, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(this.x, this.y - 56, 42, 60, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      super.draw(ctx, assets, debug);
+    }
+  }
+
   CM.aabbOverlap = aabbOverlap;
   CM.MovingPlatform = MovingPlatform;
   CM.Destructible = Destructible;
   CM.Pickup = Pickup;
+  CM.Checkpoint = Checkpoint;
+  CM.DataLog = DataLog;
   CM.Projectile = Projectile;
   CM.ImpactFX = ImpactFX;
   CM.Player = Player;
@@ -1991,4 +2789,6 @@
   CM.HeavyTrooper = HeavyTrooper;
   CM.HoverDrone = HoverDrone;
   CM.BossCommander = BossCommander;
+  CM.ValkyrieAce = ValkyrieAce;
+  CM.IroncladBastion = IroncladBastion;
 })(window);
